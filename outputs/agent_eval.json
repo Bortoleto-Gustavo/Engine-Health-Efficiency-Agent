@@ -1,0 +1,12 @@
+{
+  "n_sessions": 17,
+  "n_with_critical_event": 8,
+  "detected_critical_before_event": 7,
+  "detected_warning_before_event": 8,
+  "median_lead_critical_s": 8.4,
+  "median_lead_warning_s": 14.899999999999999,
+  "normal_sessions": 9,
+  "false_critical_alarms_in_normal_sessions": 1,
+  "false_warning_entries_in_normal_sessions": 9,
+  "mean_state_changes_per_min": 0.9123529411764706
+}

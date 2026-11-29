@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine Health & Efficiency Agent</title>
+<style>
+  :root{--bg:#0f1318;--panel:#171d25;--line:#26303b;--txt:#e6edf3;--mut:#8b98a5;
+        --ok:#2e9e5b;--warn:#e0a800;--crit:#e4572e;--emg:#b3202a;--acc:#4aa3ff}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+  header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+  header h1{font-size:15px;margin:0 12px 0 0;font-weight:600}
+  select,button,input[type=range]{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+  button{cursor:pointer} button:hover{border-color:var(--acc)}
+  #slider{flex:1;min-width:160px;padding:0}
+  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;padding:12px 16px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  section h2{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
+  #statebar{grid-column:1/-1;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  #badge{font-size:26px;font-weight:700;padding:8px 18px;border-radius:8px;background:var(--ok);color:#fff;min-width:170px;text-align:center}
+  #rec{font-size:18px;font-weight:600} #reasons{color:var(--mut);flex:1;min-width:260px}
+  .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+  .kv div{background:#0f1318;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+  .kv b{display:block;font-size:18px;font-variant-numeric:tabular-nums} .kv span{font-size:11px;color:var(--mut)}
+  canvas{width:100%;height:120px;display:block}
+  .leg{font-size:11px;color:var(--mut);display:flex;gap:12px;margin:2px 0 8px}
+  .leg i{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle}
+  #log{max-height:300px;overflow:auto;font-size:13px}
+  #log div{padding:5px 0;border-bottom:1px solid var(--line)} #log small{color:var(--mut);display:block}
+  table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums} th,td{padding:3px 6px;text-align:right;border-bottom:1px solid var(--line)} th{color:var(--mut);font-weight:500}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;color:#fff}
+  #evalbox{font-size:12px;color:var(--mut);padding:0 16px 12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚙️ Engine Health &amp; Efficiency Agent</h1>
+  <select id="sess"></select>
+  <button id="play">▶ Reproduzir</button>
+  <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="10">10×</option><option value="30">30×</option></select>
+  <input id="slider" type="range" min="0" max="0" value="0">
+  <span id="clock">0.0 s</span>
+</header>
+<div id="evalbox"></div>
+<main>
+  <section id="statebar">
+    <div id="badge">NORMAL</div>
+    <div><div id="rec">CONTINUE</div><div style="color:var(--mut);font-size:12px">Confiança <b id="conf">–</b></div></div>
+    <div id="reasons">Qual é a condição atual e o que o sistema recomenda?</div>
+  </section>
+
+  <section><h2>1 · Engine Health</h2>
+    <div class="kv"><div><span>Risco (5 s)</span><b id="v_risk">–</b></div><div><span>Anomaly score</span><b id="v_anom">–</b></div><div><span>Alertas ativos</span><b id="v_hl">–</b></div>
+    <div><span>Temp. motor °C</span><b id="v_ct">–</b></div><div><span>Pressão óleo bar</span><b id="v_op">–</b></div><div><span>Pressão comb. bar</span><b id="v_fp">–</b></div></div>
+    <div class="leg"><span><i style="background:#e4572e"></i>risco suavizado</span><span><i style="background:#4aa3ff"></i>anomaly</span></div><canvas id="c_risk"></canvas>
+    <div class="leg"><span><i style="background:#4aa3ff"></i>T motor</span><span><i style="background:#e4572e"></i>P óleo (×20)</span></div><canvas id="c_temp"></canvas>
+  </section>
+
+  <section><h2>2 · Efficiency Analysis</h2>
+    <div class="kv"><div><span>BTE estimada</span><b id="v_bte">–</b></div><div><span>Consumo (g/s)</span><b id="v_ff">–</b></div><div><span>Desvio de desempenho (g)</span><b id="v_pd">–</b></div></div>
+    <div class="leg"><span><i style="background:#4aa3ff"></i>BTE estimada (%)</span><span><i style="background:#b07cff"></i>desvio desempenho (×100)</span></div><canvas id="c_eff"></canvas>
+    <table id="laps"><thead><tr><th>Volta</th><th>Tempo s</th><th>Comb. g</th><th>L/100 km</th><th>BTE méd.</th><th>% faixa ineficiente</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section><h2>3 · Race Context</h2>
+    <div class="kv"><div><span>RPM</span><b id="v_rpm">–</b></div><div><span>Marcha</span><b id="v_gear">–</b></div><div><span>Velocidade km/h</span><b id="v_spd">–</b></div>
+    <div><span>TPS %</span><b id="v_tps">–</b></div><div><span>MAP kPa</span><b id="v_map">–</b></div><div><span>Volta</span><b id="v_lap">–</b></div></div>
+    <div class="leg"><span><i style="background:#4aa3ff"></i>RPM/100</span><span><i style="background:#2e9e5b"></i>velocidade</span><span><i style="background:#e0a800"></i>TPS</span></div><canvas id="c_ctx"></canvas>
+    <div class="leg"><span><i style="background:#4aa3ff"></i>acel. longitudinal (g)</span><span><i style="background:#e0a800"></i>acel. lateral (g)</span></div><canvas id="c_acc"></canvas>
+  </section>
+
+  <section><h2>4 · AI Decision Log</h2><div id="log"></div></section>
+</main>
+<script>
+const COL={NORMAL:'#2e9e5b',WARNING:'#e0a800',CRITICAL:'#e4572e',EMERGENCY:'#b3202a'};
+const PT={NORMAL:'Normal',WARNING:'Atenção',CRITICAL:'Crítico',EMERGENCY:'Emergência'};
+let D=null,idx=0,timer=null;const $=id=>document.getElementById(id);
+const f=(v,n=1)=>(v==null||isNaN(v))?'–':Number(v).toFixed(n);
+async function init(){
+  const r=await (await fetch('/api/sessions')).json();
+  $('sess').innerHTML=r.sessions.map(s=>`<option>${s}</option>`).join('');
+  if(r.evaluation){const e=r.evaluation;$('evalbox').textContent=`Validação do agente: ${e.detected_critical_before_event}/${e.n_with_critical_event} eventos críticos antecipados · antecedência mediana (Crítico) ${f(e.median_lead_critical_s)} s · (Atenção) ${f(e.median_lead_warning_s)} s · falsos Críticos em sessões normais: ${e.false_critical_alarms_in_normal_sessions}`;}
+  if(r.sessions.length) load(r.sessions[0]); else $('evalbox').textContent='Nenhuma sessão processada: rode "python main.py all" ou "python main.py agent".';
+}
+async function load(s){stop();D=await (await fetch('/api/session/'+s)).json();idx=0;$('slider').max=D.records.length-1;
+  $('laps').querySelector('tbody').innerHTML=D.laps.map(l=>`<tr><td>${l.lap}</td><td>${f(l.lap_time_s)}</td><td>${f(l.fuel_g,0)}</td><td>${f(l.l_per_100km)}</td><td>${f(l.mean_bte_est*100)}%</td><td>${f(l.pct_time_low_efficiency_band)}%</td></tr>`).join('');
+  buildLog();render();}
+function buildLog(){const R=D.records,t0=R[0].timestamp;let h='',p=null;
+  R.forEach(r=>{if(r.state!==p){h+=`<div><span class="pill" style="background:${COL[r.state]}">${PT[r.state]}</span> <b>t=${f(r.timestamp-t0)} s</b> · ${r.recommendation} · conf ${f(r.confidence,2)} · risco ${f(r.risk_smoothed,2)}<small>${r.reasons||'—'}</small></div>`;p=r.state;}});
+  $('log').innerHTML=h;}
+function series(cv,items,i,win=240){const c=$(cv),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+  const a=Math.max(0,i-win),R=D.records.slice(a,i+1);if(R.length<2)return;
+  items.forEach(it=>{const v=R.map(it.fn);let lo=it.lo??Math.min(...v),hi=it.hi??Math.max(...v);if(hi-lo<1e-9){hi=lo+1}
+    g.strokeStyle=it.c;g.lineWidth=1.4;g.beginPath();v.forEach((y,k)=>{const X=k/(win)*w,Y=h-4-(y-lo)/(hi-lo)*(h-8);k?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke();
+    if(it.ref!=null){g.setLineDash([4,4]);g.strokeStyle='#556';const Y=h-4-(it.ref-lo)/(hi-lo)*(h-8);g.beginPath();g.moveTo(0,Y);g.lineTo(w,Y);g.stroke();g.setLineDash([])}});}
+function render(){if(!D)return;const r=D.records[idx],t0=D.records[0].timestamp;
+  $('badge').textContent=PT[r.state];$('badge').style.background=COL[r.state];$('rec').textContent=r.recommendation;$('conf').textContent=f(r.confidence,2);
+  $('reasons').textContent=r.reasons||'Operação dentro do comportamento esperado para o contexto atual.';
+  $('clock').textContent=f(r.timestamp-t0)+' s';$('slider').value=idx;
+  const set=(k,v)=>$(k).textContent=v;
+  set('v_risk',f(r.risk_smoothed,2));set('v_anom',f(r.anomaly_smoothed,2));set('v_hl',r.hard_limits||'nenhum');
+  set('v_ct',f(r.coolant_temp));set('v_op',f(r.oil_pressure,2));set('v_fp',f(r.fuel_pressure,2));
+  set('v_bte',f(r.bte_est*100)+'%');set('v_ff',f(r.fuel_flow_gs,2));set('v_pd',f(r.performance_deviation,3));
+  set('v_rpm',f(r.rpm,0));set('v_gear',r.gear==0?'–':f(r.gear,0));set('v_spd',f(r.vehicle_speed,0));set('v_tps',f(r.tps,0));set('v_map',f(r.map_kpa,0));set('v_lap',r.lap>0?f(r.lap,0):'–');
+  series('c_risk',[{fn:x=>x.risk_smoothed,c:'#e4572e',lo:0,hi:1,ref:.5},{fn:x=>Math.min(x.anomaly_smoothed,1),c:'#4aa3ff',lo:0,hi:1}],idx);
+  series('c_temp',[{fn:x=>x.coolant_temp,c:'#4aa3ff'},{fn:x=>x.oil_pressure*20,c:'#e4572e'}],idx);
+  series('c_eff',[{fn:x=>x.bte_est*100,c:'#4aa3ff',lo:0,hi:40},{fn:x=>x.performance_deviation*100,c:'#b07cff',lo:-30,hi:30}],idx);
+  series('c_ctx',[{fn:x=>x.rpm/100,c:'#4aa3ff',lo:0,hi:130},{fn:x=>x.vehicle_speed,c:'#2e9e5b',lo:0,hi:130},{fn:x=>x.tps,c:'#e0a800',lo:0,hi:130}],idx);
+  series('c_acc',[{fn:x=>x.long_accel,c:'#4aa3ff',lo:-1.6,hi:1.6},{fn:x=>x.lat_accel,c:'#e0a800',lo:-1.6,hi:1.6}],idx);}
+function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ Reproduzir'}}
+$('play').onclick=()=>{if(timer){stop();return}if(idx>=D.records.length-1)idx=0;$('play').textContent='⏸ Pausar';
+  timer=setInterval(()=>{idx=Math.min(idx+Math.max(1,Math.round(+$('speed').value)),D.records.length-1);render();if(idx>=D.records.length-1)stop()},200)};
+$('slider').oninput=e=>{idx=+e.target.value;render()};$('sess').onchange=e=>load(e.target.value);
+window.onresize=render;init();
+</script>
+</body>
+</html>
